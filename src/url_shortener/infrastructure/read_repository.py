@@ -260,6 +260,28 @@ class ReadRepository:
         await conn.execute(_ANALYTICS_DDL)
         await conn.execute(_PROCESSED_EVENTS_DDL)
         await conn.execute(_FAILED_EVENTS_DDL)
+        # Validate that any pre-existing tables by these names actually
+        # have the columns the application expects. ``CREATE TABLE IF
+        # NOT EXISTS`` is a no-op when a table already exists, so a file
+        # with a different schema would otherwise pass startup and only
+        # fail at runtime. Probe each required column with a ``LIMIT 0``
+        # query so a missing column raises immediately and the boot
+        # sequence fails fast (Requirement 7.5).
+        await conn.execute(
+            "SELECT short_code, long_url, status, created_at "
+            "FROM link_view LIMIT 0"
+        )
+        await conn.execute(
+            "SELECT short_code, click_count, last_clicked_at "
+            "FROM analytics LIMIT 0"
+        )
+        await conn.execute(
+            "SELECT event_id, processed_at FROM processed_events LIMIT 0"
+        )
+        await conn.execute(
+            "SELECT event_id, short_code, occurred_at, failed_at, reason "
+            "FROM failed_events LIMIT 0"
+        )
 
     # -- internals --------------------------------------------------------
 

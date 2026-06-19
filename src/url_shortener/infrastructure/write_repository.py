@@ -220,6 +220,19 @@ class WriteRepository:
     async def _ensure_schema(conn: aiosqlite.Connection) -> None:
         await conn.execute(_LINKS_DDL)
         await conn.execute(_LINKS_STATUS_INDEX_DDL)
+        # Validate that the existing ``links`` table actually has the
+        # columns the application expects. ``CREATE TABLE IF NOT EXISTS``
+        # is a no-op when a table by that name already exists -- it does
+        # not check that its schema matches. A pre-existing file with an
+        # incompatible ``links`` definition (for example, a single
+        # ``id`` column) would otherwise survive startup and only fail
+        # later at INSERT / SELECT time. Probe each required column with
+        # a ``LIMIT 0`` query so a missing column raises immediately and
+        # the boot sequence fails fast (Requirement 7.5).
+        await conn.execute(
+            "SELECT short_code, long_url, status, created_at, deactivated_at "
+            "FROM links LIMIT 0"
+        )
 
     # -- internals --------------------------------------------------------
 
