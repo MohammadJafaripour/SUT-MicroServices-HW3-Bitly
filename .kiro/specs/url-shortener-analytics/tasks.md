@@ -28,38 +28,38 @@ The implementation language is **Python 3.11+** (as specified by the design). Te
     - `LinkCreated`/`LinkDeactivated` carry `short_code` (and `long_url` for created); `LinkClicked` also carries `request_metadata: dict`
     - _Requirements: 1.4, 2.2, 3.2, 4.8, 9.6_
 
-  - [-] 1.4 Implement `Link` aggregate
+  - [x] 1.4 Implement `Link` aggregate
     - Create `src/url_shortener/domain/link.py`
     - `Link.create(short_code, long_url, now) -> (Link, LinkCreated)` initializes status `ACTIVE`
     - `link.deactivate(now) -> LinkDeactivated`; raise `LinkAlreadyInactiveError` when already `INACTIVE`
     - Preserve `short_code`, `long_url`, `created_at` on deactivation
     - _Requirements: 1.1, 2.1, 2.5, 2.7_
 
-  - [~] 1.5 Write unit tests for value objects and `Link` aggregate
+  - [-] 1.5 Write unit tests for value objects and `Link` aggregate
     - Cover valid and invalid `ShortCode` / `LongURL` inputs, scheme/host/length boundaries
     - Cover `Link.create` and `link.deactivate` happy path and `LinkAlreadyInactiveError`
     - _Requirements: 1.1, 1.5, 2.5, 2.6, 2.7, 3.7, 5.5_
 
 - [ ] 2. Implement infrastructure layer
-  - [-] 2.1 Implement `Clock` and `ShortCodeGenerator`
+  - [x] 2.1 Implement `Clock` and `ShortCodeGenerator`
     - Create `src/url_shortener/infrastructure/clock.py` with `Clock.now() -> datetime` returning UTC time
     - Create `src/url_shortener/infrastructure/short_code_generator.py` with `generate() -> ShortCode` (uniform random length in `[7, 10]`, alphabet `[A-Za-z0-9]`)
     - _Requirements: 1.1, 1.3_
 
-  - [~] 2.2 Implement `WriteRepository` and Write_DB schema
+  - [-] 2.2 Implement `WriteRepository` and Write_DB schema
     - Create `src/url_shortener/infrastructure/write_repository.py` opening `write.db` in WAL mode with `PRAGMA synchronous=FULL`
     - On startup helper `ensure_schema()`, create `links` table with CHECK constraints from the design
     - Methods: `insert_link(link)` (raise `ShortCodeCollisionError` on UNIQUE violation), `find_by_code(code)`, `update_status(code, status, deactivated_at)`
     - _Requirements: 1.1, 2.1, 6.1, 6.3, 7.1, 7.4_
 
-  - [-] 2.3 Implement `ReadRepository` and Read_DB schema
+  - [x] 2.3 Implement `ReadRepository` and Read_DB schema
     - Create `src/url_shortener/infrastructure/read_repository.py` opening `read.db` in WAL mode with `PRAGMA synchronous=FULL` on writes and a 1-second statement timeout for reads
     - On startup helper `ensure_schema()`, create `link_view`, `analytics`, `processed_events`, `failed_events` tables from the design
     - Methods: `find_link_view(code)`, `find_analytics(code)`, `upsert_link_view(...)`, `set_link_view_status(...)`, `increment_click(code, occurred_at, event_id) -> bool`, `record_failed_event(...)`
     - `increment_click` performs the idempotent transaction: dedupe on `processed_events`, no-op when `link_view` missing, otherwise increment count and `MAX(last_clicked_at, occurred_at)`
     - _Requirements: 3.1, 3.4, 3.5, 3.8, 4.1, 4.2, 4.4, 4.6, 4.8, 5.1, 5.4, 5.6, 6.2, 6.3, 7.2, 7.4, 9.6_
 
-  - [-] 2.4 Implement in-process `EventBus`
+  - [x] 2.4 Implement in-process `EventBus`
     - Create `src/url_shortener/infrastructure/event_bus.py` wrapping `asyncio.Queue`
     - `publish(event)` enqueues; `subscribe()` returns an async iterator
     - Provide an `await_publish(event, timeout)` helper for callers that need a 2-second bound
