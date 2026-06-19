@@ -29,11 +29,155 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+
 ## Running tests
 
 ```powershell
 pytest
 ```
+
+
+## Running the API & Swagger UI
+
+```powershell
+uvicorn url_shortener.app:create_app --factory --reload
+```
+
+Once the server is running, visit:
+
+| URL                           | What you get                                          |
+| ----------------------------- | ----------------------------------------------------- |
+| http://localhost:8000/docs    | **Swagger UI** with "Try it out" for every endpoint   |
+| http://localhost:8000/redoc   | ReDoc rendering of the same OpenAPI spec              |
+| http://localhost:8000/openapi.json | Raw OpenAPI 3.x JSON                              |
+
+Optional environment variables:
+
+| Variable          | Default                  | Purpose                              |
+| ----------------- | ------------------------ | ------------------------------------ |
+| `WRITE_DB_PATH`   | `./write.db`             | Path to the Write_DB SQLite file     |
+| `READ_DB_PATH`    | `./read.db`              | Path to the Read_DB SQLite file      |
+| `BASE_URL`        | `https://short.example`  | Public host used in `POST /links` responses |
+
+## Endpoints
+
+The API has five endpoints, organized into three Swagger tags:
+
+### Commands (write side, mutate `write.db`)
+
+#### `POST /links` — Create a short link
+
+Create a new active link.
+
+```bash
+curl -X POST http://localhost:8000/links \
+  -H "Content-Type: application/json" \
+  -d '{"long_url": "https://example.com/very/long/path/to/article?id=42"}'
+```
+
+Response **201**:
+
+```json
+{ "short_code": "Ab3xY9z", "url": "https://short.example/Ab3xY9z" }
+```
+
+Common error responses:
+
+| Status | When                                                    |
+| ------ | ------------------------------------------------------- |
+| 400    | `long_url` missing, malformed, or wrong scheme; bad JSON |
+| 413    | Body exceeds 8 KB after URL passes validation           |
+| 415    | `Content-Type` is missing or not `application/json`     |
+| 500    | Could not generate a unique short code in 5 attempts    |
+
+#### `POST /links/{short_code}/deactivate` — Deactivate a link
+
+```bash
+curl -X POST http://localhost:8000/links/Ab3xY9z/deactivate
+```
+
+Response **200**:
+
+```json
+{
+  "short_code": "Ab3xY9z",
+  "status": "inactive",
+  "deactivated_at": "2026-06-19T12:34:56.000000Z"
+}
+```
+
+| Status | When                                          |
+| ------ | --------------------------------------------- |
+| 400    | `short_code` does not match the format        |
+| 404    | No link exists for that short code            |
+| 409    | Link is already inactive                      |
+
+### Queries (read side, read from `read.db`)
+
+#### `GET /{short_code}` — Redirect
+
+```bash
+curl -i http://localhost:8000/Ab3xY9z
+```
+
+Response **302** with `Location: <long_url>`. Each successful redirect publishes a `LinkClicked` event that the projector applies to `read.db` asynchronously.
+
+| Status | When                                          |
+| ------ | --------------------------------------------- |
+| 400    | `short_code` does not match the format        |
+| 404    | No link exists for that short code            |
+| 410    | Link exists but has been deactivated          |
+| 503    | Read_DB unreachable or read exceeded 1 second |
+
+#### `GET /links/{short_code}/analytics` — View analytics
+
+```bash
+curl http://localhost:8000/links/Ab3xY9z/analytics
+```
+
+Response **200**:
+
+```json
+{
+  "short_code": "Ab3xY9z",
+  "long_url": "https://example.com/very/long/path",
+  "status": "active",
+  "click_count": 42,
+  "last_clicked_at": "2026-06-19T12:34:56.000000Z"
+}
+```
+
+A link with no recorded clicks comes back with `click_count: 0` and `last_clicked_at: null`. Click projection is eventually consistent (≤5 s at the 95th percentile).
+
+### Operator
+
+#### `GET /metrics/projection-lag` — Projector diagnostic
+
+```bash
+curl http://localhost:8000/metrics/projection-lag
+```
+
+Response **200**:
+
+```json
+{
+  "applied_count": 1234,
+  "failed_count": 0,
+  "latest_lag_ms": 47.3,
+  "max_lag_ms": 152.8,
+  "failed_events": []
+}
+```
+
+## End-to-end test from Swagger UI
+
+A quick scenario you can run entirely from `/docs`:
+
+1. **Create** — `POST /links` → click *Try it out* → use the `typical` example → **Execute**. Copy the returned `short_code`.
+2. **Redirect** — `GET /{short_code}` → paste the code → **Execute**. Swagger may follow the 302; check the response headers panel for `Location`.
+3. **Analytics** — `GET /links/{short_code}/analytics` → paste the code → **Execute**. You should see `click_count: 1` (give the projector a moment if it shows 0; refresh).
+4. **Deactivate** — `POST /links/{short_code}/deactivate` → paste the code → **Execute**.
+5. **Verify deactivation** — `GET /{short_code}` → now returns **410**. Analytics still show the historical click count and original `long_url`.
 
 
 
@@ -144,3 +288,5 @@ flowchart TB
 - The Application layer is split into **Commands** (write to `write.db`) and **Queries** (read from `read.db`). Neither side touches the other database directly.
 - The **Event Bus** is the only bridge between sides. `RedirectLink` publishes `LinkClicked`; the **Projector** consumes it and updates `read.db`, giving the system its eventual-consistency property.
 - The Projector is the only component that writes to `read.db`, preserving the CQRS boundary defined in Requirement 6.
+
+

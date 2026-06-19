@@ -80,6 +80,11 @@ from url_shortener.infrastructure.clock import Clock
 from url_shortener.infrastructure.event_bus import EventBus
 from url_shortener.infrastructure.short_code_generator import ShortCodeGenerator
 from url_shortener.interface.middleware import apply_protocol_handlers
+from url_shortener.interface.openapi_docs import (
+    API_DESCRIPTION,
+    PROJECTION_LAG_DOCS,
+    TAGS_METADATA,
+)
 from url_shortener.interface.routes import build_router
 from url_shortener.interface.startup import StartupError, open_repositories
 
@@ -427,6 +432,13 @@ def create_app(
     app = FastAPI(
         title="URL Shortener and Analytics",
         version="0.1.0",
+        description=API_DESCRIPTION,
+        openapi_tags=TAGS_METADATA,
+        contact={
+            "name": "URL Shortener Service",
+            "url": "https://github.com/example/url-shortener",
+        },
+        license_info={"name": "MIT"},
         lifespan=lifespan,
     )
 
@@ -440,7 +452,7 @@ def create_app(
     #    has two path segments and ``/{short_code}`` has one, so the two
     #    cannot collide -- but explicit ordering keeps the intent obvious
     #    if the redirect path ever evolves.
-    @app.get("/metrics/projection-lag", include_in_schema=False)
+    @app.get("/metrics/projection-lag", **PROJECTION_LAG_DOCS)
     async def projection_lag() -> JSONResponse:
         """Return the projector's in-memory diagnostic snapshot (Req 9.5)."""
 

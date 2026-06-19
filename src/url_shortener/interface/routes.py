@@ -81,6 +81,13 @@ from url_shortener.domain.value_objects import (
 )
 from url_shortener.infrastructure.read_repository import ReadDbUnavailableError
 
+from .openapi_docs import (
+    CREATE_LINK_DOCS,
+    DEACTIVATE_LINK_DOCS,
+    GET_ANALYTICS_DOCS,
+    RESOLVE_SHORT_CODE_DOCS,
+)
+
 __all__ = ["build_router", "MAX_CREATE_BODY_BYTES"]
 
 
@@ -168,6 +175,7 @@ def build_router(
         "/links",
         status_code=status.HTTP_201_CREATED,
         response_model=None,
+        **CREATE_LINK_DOCS,
     )
     async def create_link(request: Request) -> JSONResponse:
         # Read the body manually so URL-format validation can run *before*
@@ -248,7 +256,11 @@ def build_router(
         )
 
     # --- Deactivate link -------------------------------------------------
-    @router.post("/links/{short_code}/deactivate", response_model=None)
+    @router.post(
+        "/links/{short_code}/deactivate",
+        response_model=None,
+        **DEACTIVATE_LINK_DOCS,
+    )
     async def deactivate_link(short_code: str) -> JSONResponse:
         try:
             code, status_value, deactivated_at = await deactivate_handler.handle(
@@ -283,7 +295,11 @@ def build_router(
         )
 
     # --- Analytics view --------------------------------------------------
-    @router.get("/links/{short_code}/analytics", response_model=None)
+    @router.get(
+        "/links/{short_code}/analytics",
+        response_model=None,
+        **GET_ANALYTICS_DOCS,
+    )
     async def get_analytics(short_code: str) -> JSONResponse:
         try:
             payload = await analytics_handler.handle(short_code)
@@ -323,7 +339,11 @@ def build_router(
     # --- Resolve / redirect ----------------------------------------------
     # Registered last so more specific paths (``/links/...``) shadow this
     # catch-all when the FastAPI router walks its registration list.
-    @router.get("/{short_code}", response_model=None)
+    @router.get(
+        "/{short_code}",
+        response_model=None,
+        **RESOLVE_SHORT_CODE_DOCS,
+    )
     async def resolve_short_code(
         short_code: str, request: Request
     ) -> JSONResponse | RedirectResponse:
