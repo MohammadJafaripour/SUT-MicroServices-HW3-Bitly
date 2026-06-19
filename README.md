@@ -171,13 +171,30 @@ Response **200**:
 
 ## End-to-end test from Swagger UI
 
-A quick scenario you can run entirely from `/docs`:
+A quick scenario you can run mostly from `/docs`:
 
 1. **Create** — `POST /links` → click *Try it out* → use the `typical` example → **Execute**. Copy the returned `short_code`.
-2. **Redirect** — `GET /{short_code}` → paste the code → **Execute**. Swagger may follow the 302; check the response headers panel for `Location`.
-3. **Analytics** — `GET /links/{short_code}/analytics` → paste the code → **Execute**. You should see `click_count: 1` (give the projector a moment if it shows 0; refresh).
+2. **Redirect** — *do this in a new browser tab*, not from Swagger UI: open `http://localhost:8000/<short_code>` directly. You'll be redirected to the long URL. (Swagger UI's "Try it out" cannot test this endpoint — see note below.)
+3. **Analytics** — back in Swagger UI: `GET /links/{short_code}/analytics` → paste the code → **Execute**. You should see `click_count: 1` (give the projector a moment if it shows 0; refresh).
 4. **Deactivate** — `POST /links/{short_code}/deactivate` → paste the code → **Execute**.
-5. **Verify deactivation** — `GET /{short_code}` → now returns **410**. Analytics still show the historical click count and original `long_url`.
+5. **Verify deactivation** — open `http://localhost:8000/<short_code>` in the browser tab again → you'll see the **410** JSON error. Analytics still show the historical click count and original `long_url`.
+
+### Why Swagger UI can't test the redirect endpoint
+
+Swagger UI's "Try it out" uses the browser's `fetch()` API, which automatically follows redirects. When `GET /{short_code}` returns `302 Location: https://example.com/...`, the browser tries to fetch that external URL from the Swagger UI page (`localhost:8000`). The destination doesn't return CORS headers for your local origin, so the browser aborts and Swagger UI displays `TypeError: NetworkError when attempting to fetch resource` (often shown as `Code: Undocumented`). **This is expected behavior, not a bug** — the redirect succeeded, the `LinkClicked` event was published, and analytics were incremented; only Swagger UI's display failed.
+
+To test the redirect, use any of these instead:
+
+```powershell
+# See the 302 and Location header
+curl -i http://localhost:8000/<short_code>
+
+# Or just HEAD
+curl -I http://localhost:8000/<short_code>
+
+# Or open it in a real browser tab — the browser handles 302s natively
+start http://localhost:8000/<short_code>
+```
 
 
 
